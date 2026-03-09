@@ -19,6 +19,7 @@
     ],
     "settings": {
         "searches_per_session": 60,
+        "mobile_searches_per_session": 25,
         "delay_between_searches_min": 5,
         "delay_between_searches_max": 10,
         "edge_user_data_path": "C:\\Users\\YOUR_WINDOWS_USERNAME\\AppData\\Local\\Microsoft\\Edge\\User Data",

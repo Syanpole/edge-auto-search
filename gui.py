@@ -107,17 +107,31 @@ class AutoSearchGUI:
         
         # Control buttons frame
         button_frame = ttk.Frame(main_frame)
-        button_frame.pack(fill=tk.X, pady=(0, 15))
-        
+        button_frame.pack(fill=tk.X, pady=(0, 10))
+
         self.start_button = tk.Button(button_frame, text="▶  START", command=self.start_search,
                                        bg="#00a86b", fg="white", font=("Segoe UI", 12, "bold"),
                                        width=15, height=2, cursor="hand2")
         self.start_button.pack(side=tk.LEFT, padx=(0, 10))
-        
+
         self.stop_button = tk.Button(button_frame, text="■  STOP", command=self.stop_search,
                                       bg="#dc3545", fg="white", font=("Segoe UI", 12, "bold"),
                                       width=15, height=2, cursor="hand2", state=tk.DISABLED)
         self.stop_button.pack(side=tk.LEFT)
+
+        # Mobile mode checkbox
+        mode_frame = ttk.Frame(main_frame)
+        mode_frame.pack(fill=tk.X, pady=(0, 10))
+
+        self.mobile_var = tk.BooleanVar(value=False)
+        self.mobile_check = tk.Checkbutton(
+            mode_frame, text="📱  Mobile Mode (simulate phone — earns separate mobile points)",
+            variable=self.mobile_var,
+            bg="#1e1e1e", fg="#ffffff", selectcolor="#333333",
+            activebackground="#1e1e1e", activeforeground="#ffffff",
+            font=("Segoe UI", 10), cursor="hand2"
+        )
+        self.mobile_check.pack(anchor=tk.W)
         
         # Status frame
         status_frame = ttk.Frame(main_frame)
@@ -188,30 +202,34 @@ class AutoSearchGUI:
         self.start_button.config(state=tk.DISABLED, bg="#666666")
         self.stop_button.config(state=tk.NORMAL, bg="#dc3545")
         self.account_combo.config(state=tk.DISABLED)
-        
+        self.mobile_check.config(state=tk.DISABLED)
+
         # Reset progress
         self.progress_var.set(0)
         self.progress_label.config(text="0/0 searches")
-        
+
         # Clear log
         self.log_text.delete(1.0, tk.END)
-        
+
         # Reload config in case it was changed
         self.auto_search.reload_config()
         self.accounts = self.auto_search.get_accounts()
-        
+
+        is_mobile = self.mobile_var.get()
+        mode_tag = "📱 MOBILE" if is_mobile else "🖥️ PC"
+        self.log(f"Mode: {mode_tag}")
+
         # Start search in thread
-        self.search_thread = threading.Thread(target=self.run_search, args=(idx,), daemon=True)
+        self.search_thread = threading.Thread(target=self.run_search, args=(idx, is_mobile), daemon=True)
         self.search_thread.start()
     
-    def run_search(self, account_index):
+    def run_search(self, account_index, mobile=False):
         """Run search in background thread"""
         try:
-            self.auto_search.run_for_account(account_index, callback=self.update_status)
+            self.auto_search.run_for_account(account_index, callback=self.update_status, mobile=mobile)
         except Exception as e:
             self.update_status(f"Error: {e}")
         finally:
-            # Re-enable buttons
             self.root.after(0, self.search_complete)
     
     def search_complete(self):
@@ -219,6 +237,7 @@ class AutoSearchGUI:
         self.start_button.config(state=tk.NORMAL, bg="#00a86b")
         self.stop_button.config(state=tk.DISABLED, bg="#666666")
         self.account_combo.config(state="readonly")
+        self.mobile_check.config(state=tk.NORMAL)
         self.status_label.config(text="Complete")
     
     def stop_search(self):

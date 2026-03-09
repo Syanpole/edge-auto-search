@@ -23,6 +23,15 @@ from selenium.common.exceptions import TimeoutException, NoSuchElementException
 
 from search_words import get_search_terms
 
+# Mobile user-agents (Android/Chrome) - Bing counts these as mobile searches
+MOBILE_USER_AGENTS = [
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+    "Mozilla/5.0 (Linux; Android 13; Samsung Galaxy S23) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+    "Mozilla/5.0 (Linux; Android 14; Pixel 7 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Mobile Safari/537.36",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1",
+    "Mozilla/5.0 (Linux; Android 13; OnePlus 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36",
+]
+
 # Setup logging
 logging.basicConfig(
     level=logging.INFO,
@@ -67,32 +76,41 @@ class EdgeAutoSearch:
     def kill_edge(self):
         """Kill all running Edge processes so the profile is not locked"""
         try:
-            subprocess.run(["taskkill", "/F", "/IM", "msedge.exe"], 
+            subprocess.run(["taskkill", "/F", "/IM", "msedge.exe"],
                            capture_output=True, text=True)
             logger.info("Closed existing Edge processes")
-            time.sleep(2)  # Wait for processes to fully exit
+            time.sleep(2)
         except Exception as e:
             logger.warning(f"Could not kill Edge processes: {e}")
 
-    def setup_driver(self, profile_directory, headless=False):
-        """Initialize the Edge WebDriver with specific profile"""
-        # Kill any open Edge windows so the profile lock is released
+    def setup_driver(self, profile_directory, headless=False, mobile=False):
+        """Initialize the Edge WebDriver with specific profile (desktop or mobile)"""
         self.kill_edge()
 
         options = EdgeOptions()
-        
+
         if headless:
             options.add_argument("--headless")
-        
-        # Add common options to avoid detection
+
         options.add_argument("--disable-blink-features=AutomationControlled")
         options.add_argument("--no-sandbox")
         options.add_argument("--disable-dev-shm-usage")
         options.add_argument("--disable-gpu")
-        options.add_argument("--window-size=1920,1080")
         options.add_experimental_option("excludeSwitches", ["enable-automation"])
         options.add_experimental_option("useAutomationExtension", False)
-        
+
+        if mobile:
+            # Simulate a mobile phone screen and user-agent
+            user_agent = random.choice(MOBILE_USER_AGENTS)
+            mobile_emulation = {
+                "deviceMetrics": {"width": 390, "height": 844, "pixelRatio": 3.0, "touch": True},
+                "userAgent": user_agent
+            }
+            options.add_experimental_option("mobileEmulation", mobile_emulation)
+            logger.info(f"Mobile mode enabled | UA: {user_agent[:60]}...")
+        else:
+            options.add_argument("--window-size=1920,1080")
+
         # Use Edge profile
         user_data_path = self.config["settings"].get("edge_user_data_path", "")
         if user_data_path and Path(user_data_path).exists():
@@ -101,21 +119,25 @@ class EdgeAutoSearch:
             logger.info(f"Using Edge profile: {profile_directory}")
         else:
             logger.warning("Edge user data path not found, using default profile")
-        
+
         try:
-            # Selenium Manager (built into Selenium 4.6+) auto-handles the driver
             self.driver = webdriver.Edge(options=options)
             self.driver.execute_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
             logger.info("Edge WebDriver initialized successfully")
         except Exception as e:
             logger.error(f"Failed to initialize Edge WebDriver: {e}")
-            # Try once more without the user-data-dir (fallback)
             try:
                 logger.info("Retrying without profile...")
                 fallback_options = EdgeOptions()
                 fallback_options.add_argument("--disable-blink-features=AutomationControlled")
                 fallback_options.add_experimental_option("excludeSwitches", ["enable-automation"])
                 fallback_options.add_experimental_option("useAutomationExtension", False)
+                if mobile:
+                    user_agent = random.choice(MOBILE_USER_AGENTS)
+                    fallback_options.add_experimental_option("mobileEmulation", {
+                        "deviceMetrics": {"width": 390, "height": 844, "pixelRatio": 3.0, "touch": True},
+                        "userAgent": user_agent
+                    })
                 self.driver = webdriver.Edge(options=fallback_options)
                 logger.info("Edge WebDriver initialized (fallback - no profile)")
             except Exception as e2:
@@ -170,29 +192,32 @@ class EdgeAutoSearch:
             except:
                 pass
     
-    def run_search_session(self, account, callback=None):
+    def run_search_session(self, account, callback=None, mobile=False):
         """Run a complete search session for an account using Edge profile"""
         self.status_callback = callback
         account_name = account["name"]
         profile_directory = account.get("profile_directory", "Default")
-        
+        mode_label = "[MOBILE]" if mobile else "[PC]"
+
         settings = self.config["settings"]
-        num_searches = settings.get("searches_per_session", 35)
+        if mobile:
+            num_searches = settings.get("mobile_searches_per_session", 25)
+        else:
+            num_searches = settings.get("searches_per_session", 60)
         delay_min = settings.get("delay_between_searches_min", 5)
-        delay_max = settings.get("delay_between_searches_max", 15)
+        delay_max = settings.get("delay_between_searches_max", 10)
         headless = settings.get("headless_mode", False)
-        
+
         self.total_searches = num_searches
         self.current_search = 0
         self.is_running = True
         self.stop_requested = False
-        
-        self.update_status(f"Starting search session for {account_name}")
-        
+
+        self.update_status(f"{mode_label} Starting search session for {account_name}")
+
         try:
-            # Setup driver with profile
-            self.update_status(f"Opening Edge with profile: {profile_directory}")
-            self.setup_driver(profile_directory, headless=headless)
+            self.update_status(f"{mode_label} Opening Edge with profile: {profile_directory}")
+            self.setup_driver(profile_directory, headless=headless, mobile=mobile)
             
             # Get search terms
             search_terms = get_search_terms(num_searches)
@@ -205,7 +230,7 @@ class EdgeAutoSearch:
                     break
                     
                 self.current_search = i
-                self.update_status(f"[{account_name}] Search {i}/{num_searches}: {term}")
+                self.update_status(f"{mode_label} [{account_name}] Search {i}/{num_searches}: {term}")
                 
                 if self.perform_search(term):
                     successful_searches += 1
@@ -221,11 +246,11 @@ class EdgeAutoSearch:
                             break
                         time.sleep(0.1)
             
-            self.update_status(f"[{account_name}] Completed {successful_searches}/{self.current_search} searches")
+            self.update_status(f"{mode_label} [{account_name}] Completed {successful_searches}/{self.current_search} searches")
             return True
-            
+
         except Exception as e:
-            self.update_status(f"Search session failed: {e}")
+            self.update_status(f"{mode_label} Search session failed: {e}")
             logger.error(f"Search session failed for {account_name}: {e}")
             return False
             
@@ -262,14 +287,14 @@ class EdgeAutoSearch:
         
         return None
     
-    def run_for_account(self, account_index, callback=None):
+    def run_for_account(self, account_index, callback=None, mobile=False):
         """Run search session for a specific account by index"""
         if account_index < 0 or account_index >= len(self.config["accounts"]):
             logger.error(f"Invalid account index: {account_index}")
             return False
-        
+
         account = self.config["accounts"][account_index]
-        return self.run_search_session(account, callback)
+        return self.run_search_session(account, callback, mobile=mobile)
     
     def get_accounts(self):
         """Get list of configured accounts"""
