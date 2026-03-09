@@ -1,0 +1,27 @@
+{
+    "accounts": [
+        {
+            "name": "Account 1 Name",
+            "profile_directory": "Default",
+            "schedule": {
+                "start_hour": 0,
+                "end_hour": 2
+            }
+        },
+        {
+            "name": "Account 2 Name",
+            "profile_directory": "Profile 1",
+            "schedule": {
+                "start_hour": 3,
+                "end_hour": 5
+            }
+        }
+    ],
+    "settings": {
+        "searches_per_session": 60,
+        "delay_between_searches_min": 5,
+        "delay_between_searches_max": 10,
+        "edge_user_data_path": "C:\\Users\\YOUR_WINDOWS_USERNAME\\AppData\\Local\\Microsoft\\Edge\\User Data",
+        "headless_mode": false
+    }
+}
