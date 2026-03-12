@@ -99,15 +99,13 @@ class EdgeAutoSearch:
         options.add_experimental_option("excludeSwitches", ["enable-automation"])
         options.add_experimental_option("useAutomationExtension", False)
 
+        self.mobile_user_agent = None
         if mobile:
-            # Simulate a mobile phone screen and user-agent
-            user_agent = random.choice(MOBILE_USER_AGENTS)
-            mobile_emulation = {
-                "deviceMetrics": {"width": 390, "height": 844, "pixelRatio": 3.0, "touch": True},
-                "userAgent": user_agent
-            }
-            options.add_experimental_option("mobileEmulation", mobile_emulation)
-            logger.info(f"Mobile mode enabled | UA: {user_agent[:60]}...")
+            self.mobile_user_agent = random.choice(MOBILE_USER_AGENTS)
+            # Inject user-agent at launch level so the profile can't override it
+            options.add_argument(f"--user-agent={self.mobile_user_agent}")
+            options.add_argument("--window-size=390,844")
+            logger.info(f"Mobile UA set: {self.mobile_user_agent[:80]}...")
         else:
             options.add_argument("--window-size=1920,1080")
 
@@ -123,6 +121,24 @@ class EdgeAutoSearch:
         try:
             self.driver = webdriver.Edge(options=options)
             self.driver.execute_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
+
+            if mobile:
+                # CDP override — forces user-agent even if profile tries to restore its own
+                self.driver.execute_cdp_cmd("Network.setUserAgentOverride", {
+                    "userAgent": self.mobile_user_agent,
+                    "platform": "Android"
+                })
+                # Set mobile viewport
+                self.driver.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", {
+                    "width": 390,
+                    "height": 844,
+                    "deviceScaleFactor": 3.0,
+                    "mobile": True
+                })
+                # Verify
+                ua_check = self.driver.execute_script("return navigator.userAgent")
+                logger.info(f"Active UA confirmed: {ua_check[:80]}...")
+
             logger.info("Edge WebDriver initialized successfully")
         except Exception as e:
             logger.error(f"Failed to initialize Edge WebDriver: {e}")
@@ -133,17 +149,23 @@ class EdgeAutoSearch:
                 fallback_options.add_experimental_option("excludeSwitches", ["enable-automation"])
                 fallback_options.add_experimental_option("useAutomationExtension", False)
                 if mobile:
-                    user_agent = random.choice(MOBILE_USER_AGENTS)
-                    fallback_options.add_experimental_option("mobileEmulation", {
-                        "deviceMetrics": {"width": 390, "height": 844, "pixelRatio": 3.0, "touch": True},
-                        "userAgent": user_agent
-                    })
+                    fallback_options.add_argument(f"--user-agent={self.mobile_user_agent}")
+                    fallback_options.add_argument("--window-size=390,844")
                 self.driver = webdriver.Edge(options=fallback_options)
+                if mobile:
+                    self.driver.execute_cdp_cmd("Network.setUserAgentOverride", {
+                        "userAgent": self.mobile_user_agent,
+                        "platform": "Android"
+                    })
+                    self.driver.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", {
+                        "width": 390, "height": 844,
+                        "deviceScaleFactor": 3.0, "mobile": True
+                    })
                 logger.info("Edge WebDriver initialized (fallback - no profile)")
             except Exception as e2:
                 logger.error(f"Fallback also failed: {e2}")
                 raise e2
-    
+
     def perform_search(self, search_term):
         """Perform a Bing search"""
         if self.stop_requested:
