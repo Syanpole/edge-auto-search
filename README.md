@@ -94,9 +94,9 @@ python scheduler.py --run-now --account 0
 
 | Setting | Description | Default |
 |---------|-------------|---------|
-| `searches_per_session` | Number of searches per account | 35 |
+| `searches_per_session` | Number of searches per account | 60 |
 | `delay_between_searches_min` | Minimum delay between searches (seconds) | 5 |
-| `delay_between_searches_max` | Maximum delay between searches (seconds) | 15 |
+| `delay_between_searches_max` | Maximum delay between searches (seconds) | 10 |
 | `edge_profile_path` | Custom Edge profile path (optional) | "" |
 | `headless_mode` | Run browser without GUI | false |
 
