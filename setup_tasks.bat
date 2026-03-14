@@ -5,11 +5,24 @@ REM Run this script as Administrator
 echo Setting up Windows Task Scheduler for Auto Search...
 echo.
 
+REM Require Administrator privileges
+net session >nul 2>&1
+if %errorlevel% neq 0 (
+    echo ERROR: Administrator privileges are required.
+    echo Right-click this file and choose "Run as administrator".
+    echo.
+    pause
+    exit /b 1
+)
+
 REM Get current directory and Python path
 set SCRIPT_DIR=%~dp0
 
-REM Get full Python path automatically
-for /f "delims=" %%i in ('where pythonw') do set PYTHONW_PATH=%%i
+REM Prefer project virtualenv Python if available
+set PYTHONW_PATH=%SCRIPT_DIR%.venv\Scripts\pythonw.exe
+if not exist "%PYTHONW_PATH%" (
+    for /f "delims=" %%i in ('where pythonw') do set PYTHONW_PATH=%%i
+)
 if "%PYTHONW_PATH%"=="" (
     for /f "delims=" %%i in ('where python') do set PYTHONW_PATH=%%i
 )
@@ -20,11 +33,21 @@ echo.
 
 REM Create task for Account 1 - Sean Paul (12:00 AM)
 echo Creating task for Account 1 - Sean Paul (12:00 AM)...
-schtasks /create /tn "AutoSearch_Account1_SeanPaul" /tr "\"%PYTHONW_PATH%\" \"%SCRIPT_DIR%auto_search.py\" --account 0" /sc daily /st 00:00 /f /rl HIGHEST
+schtasks /create /tn "AutoSearch_Account1_SeanPaul" /tr "\"%SCRIPT_DIR%run_account1_task.bat\"" /sc daily /st 00:00 /f /rl HIGHEST
+if %errorlevel% neq 0 (
+    echo ERROR: Failed to create AutoSearch_Account1_SeanPaul.
+    pause
+    exit /b 1
+)
 
 REM Create task for Account 2 - Sean (3:00 AM)
 echo Creating task for Account 2 - Sean (3:00 AM)...
-schtasks /create /tn "AutoSearch_Account2_Sean" /tr "\"%PYTHONW_PATH%\" \"%SCRIPT_DIR%auto_search.py\" --account 1" /sc daily /st 03:00 /f /rl HIGHEST
+schtasks /create /tn "AutoSearch_Account2_Sean" /tr "\"%SCRIPT_DIR%run_account2_task.bat\"" /sc daily /st 03:00 /f /rl HIGHEST
+if %errorlevel% neq 0 (
+    echo ERROR: Failed to create AutoSearch_Account2_Sean.
+    pause
+    exit /b 1
+)
 
 echo.
 echo Task Scheduler setup complete!

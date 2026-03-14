@@ -23,6 +23,10 @@ from selenium.common.exceptions import TimeoutException, NoSuchElementException
 
 from search_words import get_search_terms
 
+BASE_DIR = Path(__file__).resolve().parent
+DEFAULT_CONFIG_PATH = BASE_DIR / "config.json"
+LOG_PATH = BASE_DIR / "auto_search.log"
+
 # Mobile user-agents (Android/Chrome) - Bing counts these as mobile searches
 MOBILE_USER_AGENTS = [
     "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
@@ -37,7 +41,7 @@ logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(levelname)s - %(message)s',
     handlers=[
-        logging.FileHandler('auto_search.log'),
+        logging.FileHandler(LOG_PATH),
         logging.StreamHandler()
     ]
 )
@@ -47,8 +51,8 @@ logger = logging.getLogger(__name__)
 class EdgeAutoSearch:
     """Handles automated Bing searches in Microsoft Edge using profiles"""
     
-    def __init__(self, config_path="config.json"):
-        self.config_path = config_path
+    def __init__(self, config_path=None):
+        self.config_path = Path(config_path) if config_path else DEFAULT_CONFIG_PATH
         self.config = self.load_config(config_path)
         self.driver = None
         self.is_running = False
@@ -59,6 +63,13 @@ class EdgeAutoSearch:
         
     def load_config(self, config_path):
         """Load configuration from JSON file"""
+        if config_path is None:
+            config_path = DEFAULT_CONFIG_PATH
+        else:
+            config_path = Path(config_path)
+            if not config_path.is_absolute():
+                config_path = BASE_DIR / config_path
+
         try:
             with open(config_path, 'r') as f:
                 return json.load(f)
